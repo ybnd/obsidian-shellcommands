@@ -23,6 +23,7 @@ import {
     TextAreaComponent,
     TextComponent,
     ToggleComponent,
+    SearchComponent,
 } from "obsidian";
 import {SC_Event} from "../../../events/SC_Event";
 import {
@@ -42,7 +43,7 @@ import {
 import {Shell} from "../../../shells/Shell";
 import {VariableMap} from "../../../variables/loadVariables";
 import SC_Plugin from "../../../main";
-import {createAutocomplete} from "../../../settings/setting_elements/Autocomplete";
+import { createAutocomplete, IAutocompleteItem } from "../../../settings/setting_elements/Autocomplete";
 import {decorateMultilineField} from "../../../settings/setting_elements/multilineField";
 import {DEBUG_ON} from "../../../Debug";
 import {CmdOrCtrl} from "../../../Hotkeys";
@@ -62,9 +63,9 @@ export class PromptField extends Instance {
 
     private parsed_value: string | null;
     private parsing_errors: string[] = [];
-    
-    private fieldComponent: TextComponent | TextAreaComponent | ToggleComponent | DropdownComponent; // Add more types when implementing more field types.
-    
+
+    private fieldComponent: TextComponent | TextAreaComponent | ToggleComponent | DropdownComponent | SearchComponent; // Add more types when implementing more field types.
+
     constructor(
         public model: PromptFieldModel,
         public prompt: Prompt,
@@ -99,13 +100,13 @@ export class PromptField extends Instance {
             t_shell_command,
             sc_event,
         );
-        
+
         // Create a base for the field.
         const setting = new Setting(container_element)
             .setName(label_parsing_result.succeeded ? label_parsing_result.parsed_content as string : label_parsing_result.original_content)
             .setDesc(description_parsing_result.succeeded ? description_parsing_result.parsed_content as string : description_parsing_result.original_content)
         ;
-        
+
         // Create a type specific input field.
         const on_change = () => this.valueHasChanged(t_shell_command, sc_event);
         await this.createTypeSpecificField(
@@ -114,12 +115,13 @@ export class PromptField extends Instance {
             t_shell_command,
             sc_event,
         );
-        
+
         // Set up onFocus hook.
         let inputElement: HTMLElement;
         switch (this.configuration.type) {
             case "single-line-text":
             case "multi-line-text":
+            case "search":
             case "password":
                 inputElement = (this.fieldComponent as TextComponent | TextAreaComponent).inputEl;
                 break;
@@ -147,7 +149,7 @@ export class PromptField extends Instance {
         scEvent: SC_Event | null,
     ): Promise<void> {
         const plugin: SC_Plugin = this.prompt.model.plugin;
-        
+
         // Create the field
         switch (this.configuration.type) {
             case "single-line-text":
@@ -156,7 +158,7 @@ export class PromptField extends Instance {
                 setting.addText((text_component) => {
                     this.fieldComponent = text_component;
                     text_component.onChange(onChange);
-                    
+
                     if (isPassword) {
                         text_component.inputEl.type = "password";
                         if (DEBUG_ON) {
@@ -166,7 +168,7 @@ export class PromptField extends Instance {
                         text_component.setPlaceholder("Passwords are handled without encryption.");
                     }
                 });
-                
+
                 // Show autocomplete menu (if enabled) - but not for password field. (An autocomplete might reveal what was typed in the field, and passwords are probably not stored in autocomplete lists.)
                 if (plugin.settings.show_autocomplete_menu && !isPassword) {
                     const input_element = setting.controlEl.find("input") as HTMLInputElement;
@@ -174,13 +176,37 @@ export class PromptField extends Instance {
                 }
                 break;
             }
-            
+            case "search": {
+                setting.addText((text_component) => {
+                    this.fieldComponent = text_component;
+                    text_component.onChange(onChange);
+                });
+
+                const input_element = setting.controlEl.find("input") as HTMLInputElement;
+                setting.controlEl.parentElement?.addClass("SC-search");
+                createAutocomplete(plugin, input_element, (v: string) => {
+                    console.log('autocomplete resolved with ', v);
+                    onChange();
+                }, undefined, (plugin) => {
+                    console.log('OPTIONS', plugin.app.vault.fileMap);
+                    return [...Object.keys(plugin.app.vault.fileMap)].filter(k => k.startsWith('work/'))
+                                                                     .map(k => { return {
+                                                                         help_text: '',
+                                                                         value: k,
+                                                                         group: '',
+                                                                         type: 'other',
+                                                                     };});
+                }, true);
+
+                break;
+            }
+
             case "multi-line-text": {
                 setting.addTextArea((textAreaComponent) => {
                     this.fieldComponent = textAreaComponent;
                     decorateMultilineField(this.model.plugin, textAreaComponent, onChange, 2);
                 });
-                
+
                 // Show autocomplete menu (if enabled).
                 if (plugin.settings.show_autocomplete_menu) {
                     const textAreaElement = setting.controlEl.find("textarea") as HTMLTextAreaElement;
@@ -188,14 +214,14 @@ export class PromptField extends Instance {
                 }
                 break;
             }
-            
+
             case "toggle":
                 setting.addToggle((toggleComponent) => {
                     this.fieldComponent = toggleComponent;
                     toggleComponent.onChange(onChange);
                 });
                 break;
-                
+
             case "single-choice": {
                 // Scaffold a list of dropdown options
                 const dropdownOptions: Record<string, string> = {};
@@ -209,7 +235,7 @@ export class PromptField extends Instance {
                         // Unified value and label.
                         choiceValue = choiceLabel = choice;
                     }
-                    
+
                     // Parse variables in choiceValue.
                     const choiceValueParsingResult = await parseVariables(
                         this.prompt.model.plugin,
@@ -222,7 +248,7 @@ export class PromptField extends Instance {
                     if (choiceValueParsingResult.succeeded) {
                         choiceValue = choiceValueParsingResult.parsed_content as string;
                     }
-                    
+
                     // Parse variables in choiceLabel.
                     const choiceLabelParsingResult = await parseVariables(
                         this.prompt.model.plugin,
@@ -235,11 +261,11 @@ export class PromptField extends Instance {
                     if (choiceLabelParsingResult.succeeded) {
                         choiceLabel = choiceLabelParsingResult.parsed_content as string;
                     }
-                    
+
                     // Add to dropdown options.
                     dropdownOptions[choiceValue] = choiceLabel;
                 }
-                
+
                 // Create the dropdown.
                 setting.addDropdown((dropdownComponent) => {
                     this.fieldComponent = dropdownComponent;
@@ -248,7 +274,7 @@ export class PromptField extends Instance {
                 });
                 break;
             }
-                
+
             default:
                 // @ts-ignore Do not yell when the switch covers all type cases. Ignores this error: TS2339: Property 'type' does not exist on type 'never'.
                 throw new Error("Unidentified PromptField type: " + this.configuration.type);
@@ -266,6 +292,7 @@ export class PromptField extends Instance {
     private getValue(): string {
         switch (this.configuration.type) {
             case "single-line-text":
+            case "search":
             case "multi-line-text":
             case "password":
             case "single-choice":
@@ -288,6 +315,7 @@ export class PromptField extends Instance {
         switch (this.configuration.type) {
             case "single-line-text":
             case "multi-line-text":
+            case "search":
             case "password":
                 (this.fieldComponent as TextComponent | TextAreaComponent).setValue(value);
                 break;
@@ -391,7 +419,7 @@ export class PromptField extends Instance {
      */
     private async valueHasChanged(t_shell_command: TShellCommand | null, sc_event: SC_Event | null) {
         let preview: string = "";
-        
+
         const dontParseFieldTypes: PromptFieldType[] = [
             "single-choice",  // If type is "single-choice", variables are already parsed in the field's options.
             "password", // Passwords are static.
@@ -424,7 +452,7 @@ export class PromptField extends Instance {
                 preview = parsing_result.parsed_content as string;
                 this.parsing_errors = []; // No errors.
             }
-            
+
             if (0 === parsing_result.count_parsed_variables) {
                 // If no variables were used, hide the description as it's not needed to repeat the value that already shows up in the form field.
                 preview = "";
@@ -434,7 +462,7 @@ export class PromptField extends Instance {
             this.parsed_value = this.getValue();
             this.parsing_errors = []; // This probably is already an empty array, but just make sure.
         }
-        
+
         // Update the preview element.
         this.preview_setting.setDesc(preview);
 
@@ -476,6 +504,7 @@ export class PromptField extends Instance {
         switch (this.configuration.type) {
             case "single-line-text":
             case "multi-line-text":
+            case "search":
             case "password":
                 (this.fieldComponent as TextComponent | TextAreaComponent).inputEl.focus();
                 break;
@@ -491,7 +520,7 @@ export class PromptField extends Instance {
                 throw new Error("Unidentified PromptField type: " + this.configuration.type);
         }
     }
-    
+
     /**
      * Ensures the field is correctly set up. If it's not, a Prompt cannot be opened.
      * Performed checks:
@@ -511,7 +540,7 @@ export class PromptField extends Instance {
                 return `Field '${this.getTitle()}' uses a target variable which does not exist anymore.`;
             }
         }
-        
+
         // Type specific checks.
         switch (this.configuration.type) {
             case "single-choice":
@@ -519,7 +548,7 @@ export class PromptField extends Instance {
                     return `Dropdown field '${this.getTitle()}' must have at least two options.`;
                 }
         }
-        
+
         // All ok.
         return true;
     }
@@ -543,6 +572,7 @@ export class PromptField extends Instance {
         switch (this.configuration.type) {
             case "single-line-text":
             case "multi-line-text":
+            case "search":
             case "password":
             case "single-choice": // Dropdown can also use the length logic - nothing is selected if the selected option's value is an empty string.
                 return this.getValue().length > 0;
@@ -573,7 +603,7 @@ export class PromptField extends Instance {
         // If no shell command is available (= preview mode), use just whatever global default is defined. It's just a preview, so it's enough to have at least some shell.
         return this.prompt.model.plugin.getDefaultShell();
     }
-    
+
     /**
      * Returns {{variables}} used in this PromptField's label, description, and default value.
      *
@@ -586,21 +616,21 @@ export class PromptField extends Instance {
             this.configuration.description,
             this.configuration.default_value,
         ];
-        
+
         const usedCustomVariables = getUsedVariables(
             this.model.plugin,
             readVariablesFrom,
             this.model.plugin.getCustomVariables(),
         );
-        
+
         // Add target variable, if defined.
         if (this.configuration.target_variable_id) {
             usedCustomVariables.set(this.configuration.target_variable_id, this.getTargetVariable());
         }
-        
+
         return usedCustomVariables;
     }
-    
+
     /**
      * Iterates all PromptField configuration properties and fills in possibly missing ones. This is needed after changing
      * field type.
@@ -609,7 +639,7 @@ export class PromptField extends Instance {
         const defaultConfiguration: PromptFieldConfiguration = this.model.getDefaultConfiguration(this.configuration.type);
         ensureObjectHasProperties(this.configuration, defaultConfiguration);
     }
-    
+
     /**
      * Removes configuration properties that are not used by the current field type. Exception: a surplus property is
      * not removed, if its value differs from the property's default value.
@@ -618,7 +648,7 @@ export class PromptField extends Instance {
         const defaultConfiguration: PromptFieldConfiguration = this.model.getDefaultConfiguration(this.configuration.type);
         const surplusProperties: Partial<PromptFieldConfiguration> = getObjectSurplusProperties(this.configuration, defaultConfiguration);
         const combinedDefaultConfigurations: PromptFieldConfiguration = this.model.combineAllDefaultConfigurations();
-        
+
         let propertyName: keyof PromptFieldConfiguration;
         for (propertyName in surplusProperties) {
             if (deepEqual(this.configuration[propertyName], combinedDefaultConfigurations[propertyName])) {
@@ -636,6 +666,7 @@ export const PromptFieldTypes = {
     "toggle": "Toggle",
     "single-choice": "Dropdown menu",
     "password": "Password",
+    "search": "Search"
 };
 
 export type PromptFieldType = keyof typeof PromptFieldTypes;
@@ -650,7 +681,7 @@ export type PromptFieldConfiguration = {
 } & (
     // Type specific properties:
     {
-        type: "single-line-text" | "password";
+        type: "single-line-text" | "password" | "search";
         // placeholder: string; // TODO: Implement placeholder property later.
     } | {
         type: "multi-line-text";

@@ -450,6 +450,7 @@ export class PromptFieldModel extends Model {
         };
         switch (fieldType) {
             case "single-line-text":
+            case "search":
             case "password":
                 return {
                     type: fieldType,

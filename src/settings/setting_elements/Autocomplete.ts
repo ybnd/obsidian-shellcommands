@@ -33,22 +33,33 @@ import {gotoURL} from "../../Common";
  * @param input_element
  * @param call_on_completion A function that will be called when a user has selected a suggestion and performed the autocomplete action. onChange event will not be called, because it would trigger opening the autocomplete menu again, so that's why a separate callback is used.
  * @param extra_autocomplete_items
+ * @param optionGetter
  */
-export function createAutocomplete(plugin: SC_Plugin, input_element: HTMLInputElement | HTMLTextAreaElement, call_on_completion: (field_value: string) => void, extra_autocomplete_items: IAutocompleteItem[] = []) {
-
+export function createAutocomplete(
+    plugin: SC_Plugin, input_element: HTMLInputElement | HTMLTextAreaElement, call_on_completion: (field_value: string) => void, extra_autocomplete_items: IAutocompleteItem[] = [],
+    optionGetter: (SC_Plugin) => IAutocompleteItem[] = getVariableAutocompleteItems,
+    multiWordSingleResult = false,
+) {
     const autocompleteMenu: AutocompleteResult =  autocomplete<IAutocompleteItem>({
         input: input_element,
         fetch: (input_value_but_not_used: string, update: (items: IAutocompleteItem[]) => void) => {
-            const autocomplete_items = merge_and_sort_autocomplete_items(getVariableAutocompleteItems(plugin), CustomAutocompleteItems, extra_autocomplete_items);
+            const autocomplete_items = merge_and_sort_autocomplete_items(optionGetter(plugin), CustomAutocompleteItems, extra_autocomplete_items);
+            console.log('AUTOCOMPLETE ITEMS', autocomplete_items); // todo: remove this
             const max_suggestions = 30;
 
-            // Get the so far typed text - exclude everything that is on the right side of the caret.
-            const caret_position: number | null = input_element.selectionStart;
-            if (null === caret_position) {
-                throw new Error("createAutocomplete(): fetch(): caret_position is null.");
+            let search_query: IAutocompleteSearchQuery;
+            if (multiWordSingleResult) {
+                search_query = { search_text: input_element.value, search_type: 'other' };
+            } else {
+                // Get the so far typed text - exclude everything that is on the right side of the caret.
+                const caret_position: number | null = input_element.selectionStart;
+                if (null === caret_position) {
+                    throw new Error("createAutocomplete(): fetch(): caret_position is null.");
+                }
+                const typed_text = input_element.value.slice(0, caret_position);
+                search_query = get_search_query(typed_text);
             }
-            const typed_text: string = input_element.value.slice(0, caret_position);
-            const search_query = get_search_query(typed_text);
+            console.log("search_query=", search_query);
 
             if ("" === search_query.search_text) {
                 // No suggestions for empty word.
@@ -63,6 +74,11 @@ export function createAutocomplete(plugin: SC_Plugin, input_element: HTMLInputEl
         },
         onSelect: (item) => {
             // A user has selected an item to be autocompleted
+            if (multiWordSingleResult) {
+                input_element.value = item.value;
+                call_on_completion(input_element.value);
+                return;
+            }
 
             // Get the item text and already typed text
             let supplement = item.value;
