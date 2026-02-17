@@ -33,6 +33,7 @@ import {OutputChannel_CurrentFileBottom} from "./OutputChannel_CurrentFileBottom
 import {OutputChannel_Clipboard} from "./OutputChannel_Clipboard";
 import {ShellCommandParsingResult, TShellCommand} from "../TShellCommand";
 import {OutputChannel_Modal} from "./OutputChannel_Modal";
+import {OutputChannel_Modal2} from "./OutputChannel_Modal2";
 import {OutputChannel_OpenFiles} from "./OutputChannel_OpenFiles";
 import {OutputChannel_AssignCustomVariables} from "./OutputChannel_AssignCustomVariables";
 
@@ -55,6 +56,7 @@ registerOutputChannel("status-bar", OutputChannel_StatusBar);
 registerOutputChannel("clipboard", OutputChannel_Clipboard);
 registerOutputChannel("assign-custom-variables", OutputChannel_AssignCustomVariables);
 registerOutputChannel("modal", OutputChannel_Modal);
+registerOutputChannel("modal2", OutputChannel_Modal2);
 
 /**
  * This function is designed to be called after a 'Wait until finished' type of shell command finishes its execution.

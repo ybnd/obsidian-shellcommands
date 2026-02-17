@@ -225,6 +225,45 @@ div.SC-modal {
     width: max-content; /* Widen the width as much as is reasonable. Obsidian 0.16.0 made modals narrower, this aims to revert it. */
 }
 
+div.SC-Static-Modal {
+    max-height: min(1600px, 80vh);
+    max-width: min(1000px, 80vh);
+
+    pre, .SC-terminal {
+    white-space: pre;
+    overflow-x: scroll;
+    font-family: monospace;
+    font-size: 12px;
+    background: #002731;
+    color: #accbcd;
+    margin: 0;
+    padding: 1rem;
+    user-select: text;
+
+    &::selection {
+        background: #00475a;
+    }
+
+    a {
+        color: #accbcd;
+    }
+    .ansi-green-fg {
+        color: #50b07f;
+    }
+    .ansi-red-fg {
+        color: #cc5050;
+    }
+    .ansi-yellow-fg {
+        color: #fff4b1;
+    }
+    .ansi-blue-fg {
+        color: #59afe7;
+    }
+    .ansi-white-fg {
+        color: #e6e6e6;
+    }
+}
+}
 
 /*
  * PROMPT MODALS

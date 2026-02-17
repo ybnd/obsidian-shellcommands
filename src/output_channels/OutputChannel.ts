@@ -62,7 +62,7 @@ export abstract class OutputChannel {
      * excluded from OutputModal.
      */
     public static readonly hotkey_letter: string | undefined = undefined;
-    
+
     protected static readonly applicableConfiguration: OutputHandlerApplicableConfiguration = {
         /**
          * Whether to allow convertAnsiCodeToHtmlIfAllowed() to do conversion. Note that even if this is true, user
@@ -145,7 +145,7 @@ export abstract class OutputChannel {
         for (outputStreamName in output) {
             output[outputStreamName] = this.convertAnsiCodeToHtmlIfEnabled(output[outputStreamName] as string, outputStreamName);
         }
-        
+
         // Handle output.
         await this._handleBuffered(await this.prepare_output(output, enableOutputWrapping), error_code);
         debugLog("Output handling is done.");
@@ -179,7 +179,7 @@ export abstract class OutputChannel {
             // Wrap output (but only if a wrapper is defined)
             outputContent = await this.wrapOutput(outputStreamName, outputContent);
         }
-        
+
         // Apply ANSI conversion, if enabled.
         outputContent = this.convertAnsiCodeToHtmlIfEnabled(outputContent, outputStreamName);
 
@@ -333,14 +333,14 @@ export abstract class OutputChannel {
      */
     private initializeAnsiToHtmlConverter(): void {
         this.ansiToHtmlConverter = new AnsiUp;
-        // this.ansiToHtmlConverter.use_classes = true; // Use CSS classes instead of style="" attributes. Commented out, because it doesn't substitute all style="" attributes (e.g. true-colors are still defined using style="", and so al bolds, italics etc.). TODO: If wanted, can later make a pull request to the AnsiUp library that would substitute all style="" attributes with classes (except true-colors).
+        this.ansiToHtmlConverter.use_classes = true; // Use CSS classes instead of style="" attributes. Commented out, because it doesn't substitute all style="" attributes (e.g. true-colors are still defined using style="", and so al bolds, italics etc.). TODO: If wanted, can later make a pull request to the AnsiUp library that would substitute all style="" attributes with classes (except true-colors).
         this.ansiToHtmlConverter.escape_html = false; // Do not escape possibly outputted HTML. // TODO: Create a setting for this. Escaping html in the output might be handy. Or maybe it should escape also Markdown special characters (so would be done elsewhere)?
         Object.assign(this.ansiToHtmlConverter.url_whitelist, {
             "obsidian": 1, // Whitelist obsidian:// protocol in possible links. This is needed if the converted ANSI code contains hyperlinks.
             // https:// and http:// are already whitelisted.
         });
     }
-    
+
     /**
      * Two thing can deny the ANSI conversion:
      *  1) OutputHandlerConfiguration
@@ -374,7 +374,7 @@ export abstract class OutputChannel {
             convert_ansi_code: true,
         };
     }
-    
+
     protected newError(errorMessage: string): void {
         this.plugin.newError(this.static().title + ": " + errorMessage);
     }

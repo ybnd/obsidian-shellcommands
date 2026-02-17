@@ -299,7 +299,7 @@ export class ShellCommandExecutor {
                 const processTerminator = () => {
                     child_process.kill("SIGTERM");
                 };
-                
+
                 // Display a notification of the execution (if wanted).
                 const executionNotificationMode: ExecutionNotificationMode = this.t_shell_command.getExecutionNotificationMode();
                 if ("disabled" !== executionNotificationMode) {
@@ -338,7 +338,7 @@ export class ShellCommandExecutor {
         return new Promise((resolve: () => void) => {
             child_process.on("exit", (exitCode: number | null) => {
                 // exitCode is null if user terminated the process. Reference: https://nodejs.org/api/child_process.html#event-exit (read on 2022-11-27).
-    
+
                 // Get outputs
                 if (null === child_process.stdout || null == child_process.stderr) {
                     // The exception is caught locally below, but it's ok because it's then rethrown as the error message does not match '/spawn\s+ENAMETOOLONG/i'.
@@ -346,17 +346,17 @@ export class ShellCommandExecutor {
                 }
                 const stdout: string = child_process.stdout.read() ?? "";
                 let stderr: string = child_process.stderr.read() ?? ""; // let instead of const: stderr can be emptied later due to ignoring.
-    
+
                 // Did the shell command execute successfully?
                 if (exitCode === null || exitCode > 0) {
                     // Some error occurred
                     debugLog("Command executed and failed. Error number: " + exitCode + ". Stderr: " + stderr);
-    
+
                     // Check if this error should be displayed to the user or not
                     if (null !== exitCode && this.t_shell_command.getIgnoreErrorCodes().contains(exitCode)) {
                         // The user has ignored this error.
                         debugLog("User has ignored this error, so won't display it.");
-    
+
                         // Handle only stdout output stream
                         stderr = "";
                         exitCode = null; // TODO: consider if exitCode should just be left untouched. It could be informative to 'Ask after execution' output channel that shows exit code to user.
@@ -364,12 +364,12 @@ export class ShellCommandExecutor {
                         // The error can be shown.
                         debugLog("Will display the error to user.");
                     }
-    
+
                     // Handle at least stdout (and maybe stderr) output stream
                     handleBufferedOutput(this.plugin, this.t_shell_command, shell_command_parsing_result, stdout, stderr, exitCode, outputChannels);
                 } else {
                     // Probably no errors, but do one more check.
-    
+
                     // Even when 'error' is null and everything should be ok, there may still be error messages outputted in stderr.
                     if (stderr.length > 0) {
                         // Check a special case: should error code 0 be ignored?
@@ -383,7 +383,7 @@ export class ShellCommandExecutor {
                     } else {
                         debugLog("Shell command executed: No errors.");
                     }
-    
+
                     // Handle output
                     handleBufferedOutput(this.plugin, this.t_shell_command, shell_command_parsing_result, stdout, stderr, 0, outputChannels); // Use zero as an error code instead of null (0 means no error). If stderr happens to contain something, exit code 0 gets displayed in an error balloon (if that is selected as a channel for stderr).
                 }
@@ -399,6 +399,7 @@ export class ShellCommandExecutor {
             outputHandlerConfigurations: OutputHandlerConfigurations,
             processTerminator: (() => void) | null,
         ): Promise<void> {
+        console.log('HandleRealtimeOutput'); // todo: remove this
 
         return new Promise((resolve) => {
             // Prepare output channels
@@ -409,29 +410,29 @@ export class ShellCommandExecutor {
                 outputHandlerConfigurations,
                 processTerminator,
             );
-    
+
             // Define an output handler
             const handleNewOutputContent = async (outputStreamName: OutputStream, readableStream: Readable) => {
                 if (null === childProcess.stdout || null == childProcess.stderr) {
                     throw new Error("Child process's stdout and/or stderr stream is null.");
                 }
-    
+
                 // Don't emit new events while the current handling is in progress. (I think) it might cause a race condition where a simultaneous handling could overwrite another handling's data. Pause both streams, not just the current one, to maintain correct handling order also between the two streams.
                 childProcess.stdout.pause();
                 childProcess.stderr.pause();
-    
+
                 const outputContent = readableStream.read() ?? "";
                 const outputChannel: OutputChannel | undefined = outputChannels[outputStreamName];
                 if (undefined === outputChannel) {
                     throw new Error("Output channel is undefined.");
                 }
                 await outputChannel.handleRealtime(outputStreamName, outputContent);
-    
+
                 // Can emit new events again.
                 childProcess.stdout.resume();
                 childProcess.stderr.resume();
             };
-    
+
             // Hook into output streams' (such as stdout and stderr) output retrieving events.
             // Note that there might be just one stream, e.g. only stderr, if stdout is ignored. In the future, there might also be more than two streams, when custom streams are implemented.
             for (const outputStreamName of Object.getOwnPropertyNames(outputChannels) as OutputStream[]) {
@@ -444,7 +445,7 @@ export class ShellCommandExecutor {
                     () => handleNewOutputContent(outputStreamName, readableStream),
                 );
             }
-    
+
             // Hook into exit events
             childProcess.on("exit", (exitCode: number, signal: string /* TODO: Pass signal to channels so it can be shown to users in the future */) => {
                 // Call all OutputChannels' endRealtime().
@@ -455,17 +456,17 @@ export class ShellCommandExecutor {
                         throw new Error("Output channel is undefined.");
                     }
                     const outputChannelCode: OutputHandlerCode = outputHandlerConfigurations[outputStreamName].handler;
-    
+
                     // Ensure this OutputChannel has not yet been called.
                     if (!alreadyCalledChannelCodes.includes(outputChannelCode)) {
                         // Not yet called, so do the call.
                         outputChannel.endRealtime(exitCode);
-    
+
                         // Mark that this channel's endRealtime() has already been called. Solves a situation where stderr and stdout uses the same channel, in which case endRealtime() should not be accidentally called twice.
                         alreadyCalledChannelCodes.push(outputChannelCode);
                     }
                 }
-                
+
                 // Output handling is finished.
                 resolve();
             });
